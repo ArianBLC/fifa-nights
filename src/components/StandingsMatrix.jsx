@@ -27,10 +27,10 @@ function Cell({ pos, t, player }) {
 
 export default function StandingsMatrix() {
   const size = useColumns();
-  const all = [...model.tournaments].reverse(); // newest first
+  const all = [...model.tournaments]; // oldest on the left, newest on the right
   const maxOffset = Math.max(0, all.length - size);
-  const [offset, setOffset] = useState(0);
-  const off = Math.min(offset, maxOffset);
+  const [offset, setOffset] = useState(null); // null = show the newest columns
+  const off = offset === null ? maxOffset : Math.min(offset, maxOffset);
   const visible = all.slice(off, off + size);
 
   const rows = model.medals; // always every player
@@ -74,11 +74,11 @@ export default function StandingsMatrix() {
 
       {maxOffset > 0 && (
         <div className="pager">
-          <button className="tab" disabled={off === 0} onClick={() => setOffset(off - 1)}>← Newer</button>
+          <button className="tab" disabled={off === 0} onClick={() => setOffset(off - 1)}>← Older</button>
           <span className="muted">
-            {visible.length > 1 ? `T${visible[visible.length - 1].number}–T${visible[0].number}` : `T${visible[0].number}`} of {all.length}
+            {visible.length > 1 ? `T${visible[0].number}–T${visible[visible.length - 1].number}` : `T${visible[0].number}`} of {all.length}
           </span>
-          <button className="tab" disabled={off >= maxOffset} onClick={() => setOffset(off + 1)}>Older →</button>
+          <button className="tab" disabled={off >= maxOffset} onClick={() => setOffset(off + 1)}>Newer →</button>
         </div>
       )}
     </>

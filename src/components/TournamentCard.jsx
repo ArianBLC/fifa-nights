@@ -1,7 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { model } from '../data/model.js';
-import { Avatar, signed } from './ui.jsx';
+import { Avatar, StatusBadge, signed } from './ui.jsx';
+import { useNightState } from '../lib/useNight.js';
+import { liveKind, statusLine } from '../lib/night.js';
 
 const MEDAL = ['🥇', '🥈', '🥉'];
 
@@ -26,7 +28,33 @@ export function Podium({ t, scale = 1 }) {
   );
 }
 
+function LiveCard({ t }) {
+  const ph = t.phased;
+  const kind = liveKind(t, useNightState());
+  return (
+    <Link to={`/tournaments/${t.number}`} className="tcard live">
+      <div className="tcard-head">
+        <StatusBadge kind={kind} />
+        <div className="tcard-name">Fifa tournament {t.number}</div>
+        <div className="tcard-date">{t.month} {t.year}</div>
+        <div className="tcard-icons">
+          <span>👥 {t.players.length} players</span>
+          <span>⚽ {t.matches.length}/{ph.expected} matches</span>
+        </div>
+      </div>
+      <div className="live-body">
+        <div className="muted">{statusLine(t, kind)}</div>
+        <div className="live-avs">
+          {t.players.map((p) => <Avatar key={p} name={p} size={38} />)}
+        </div>
+        <div className="progress"><div style={{ width: `${(t.matches.length / ph.expected) * 100}%` }} /></div>
+      </div>
+    </Link>
+  );
+}
+
 export default function TournamentCard({ t, latest }) {
+  if (t.status === 'live') return <LiveCard t={t} />;
   const others = t.table.slice(3);
   return (
     <Link to={`/tournaments/${t.number}`} className="tcard">
@@ -58,7 +86,7 @@ export default function TournamentCard({ t, latest }) {
 
 /** Newest first. `limit` caps how many cards are shown. */
 export function TournamentGrid({ limit = Infinity }) {
-  const list = [...model.tournaments].reverse().slice(0, limit);
+  const list = [...model.tournaments, ...model.live].sort((a, b) => b.number - a.number).slice(0, limit);
   return (
     <div className="tgrid">
       {list.map((t, i) => <TournamentCard key={t.number} t={t} latest={i === 0} />)}

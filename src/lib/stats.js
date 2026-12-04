@@ -24,10 +24,11 @@ function h2hPoints(matches, a, b) {
   return pa - pb;
 }
 
-/** League table: points, goal difference, goals scored, head-to-head, name. */
-export function standings(matches) {
+/** League table: points, goal difference, goals scored, head-to-head, name. `players` seeds rows with zeros. */
+export function standings(matches, players = []) {
   const rows = new Map();
   const get = (n) => rows.get(n) || rows.set(n, blank(n)).get(n);
+  players.forEach(get); // known players show up even before they have played
   for (const m of matches) {
     applyMatch(get(m.home), m.hg, m.ag);
     applyMatch(get(m.away), m.ag, m.hg);
@@ -49,19 +50,23 @@ const res = (gf, ga) => (gf > ga ? 'W' : gf < ga ? 'L' : 'D');
 
 /** Full computed model from the raw tournaments list. */
 export function buildModel(raw) {
-  const tournaments = raw.map((t) => {
+  const built = raw.map((t) => {
     const matches = t.matches.map((m, i) => ({ ...m, idx: i + 1, tNumber: t.number }));
-    const table = standings(matches);
+    const table = standings(matches, t.seed || []);
     const players = table.map((r) => r.player);
+    const live = t.status === 'live'; // in progress: no champion yet
     return {
       ...t, matches, table, players,
-      champion: table[0]?.player,
-      runnerUp: table[1]?.player,
-      third: table[2]?.player,
-      lastPlace: table[table.length - 1]?.player,
+      champion: live ? undefined : table[0]?.player,
+      runnerUp: live ? undefined : table[1]?.player,
+      third: live ? undefined : table[2]?.player,
+      lastPlace: live ? undefined : table[table.length - 1]?.player,
       goals: matches.reduce((s, m) => s + m.hg + m.ag, 0),
     };
   });
+  // Everything below (medals, all-time, records ...) only sees finished tournaments.
+  const tournaments = built.filter((t) => t.status !== 'live');
+  const live = built.filter((t) => t.status === 'live');
 
   const allPlayers = [...new Set(tournaments.flatMap((t) => t.players))].sort();
   const allMatches = tournaments.flatMap((t) => t.matches.map((m) => ({ ...m, tName: t.name })));
@@ -106,7 +111,7 @@ export function buildModel(raw) {
   })).sort((a, b) => b.ppg - a.ppg || b.gd - a.gd || a.player.localeCompare(b.player));
   allTime.forEach((r, i) => { r.pos = i + 1; });
 
-  return { tournaments, allPlayers, allMatches, allTime, titles, medals };
+  return { tournaments, live, allPlayers, allMatches, allTime, titles, medals };
 }
 
 /** Everything the player profile needs. */

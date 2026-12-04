@@ -8,14 +8,40 @@ import PlayerDetail from './pages/PlayerDetail.jsx';
 import HallOfFame from './pages/HallOfFame.jsx';
 import AllTime from './pages/AllTime.jsx';
 import Trophies from './pages/Trophies.jsx';
+import { model } from './data/model.js';
+import { StatusBadge } from './components/ui.jsx';
+import { useNightState } from './lib/useNight.js';
+import { liveKind } from './lib/night.js';
 
 const links = [
   ['/', 'Home', '🏠'], ['/tournaments', 'Tournaments', '🏟️'], ['/players', 'Players', '👥'],
   ['/all-time', 'All-time', '📊'], ['/hall-of-fame', 'Hall of Fame', '🏛️'], ['/trophies', 'Trophies', '🏆'],
 ];
 
+// While a tournament is in progress, check every 30 s whether a newer version of the site was published.
+function useNewVersion(active) {
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    if (!active || import.meta.env.DEV) return undefined;
+    const loaded = [...document.scripts].map((s) => s.src.match(/assets\/index-[\w-]+\.js/)?.[0]).find(Boolean);
+    if (!loaded) return undefined;
+    const check = async () => {
+      try {
+        const html = await (await fetch(`${import.meta.env.BASE_URL}index.html?_=${Date.now()}`, { cache: 'no-store' })).text();
+        const latest = html.match(/assets\/index-[\w-]+\.js/)?.[0];
+        if (latest && latest !== loaded) setStale(true);
+      } catch { /* offline: try again next time */ }
+    };
+    const id = setInterval(check, 30000);
+    return () => clearInterval(id);
+  }, [active]);
+  return stale;
+}
+
 export default function App() {
   const [open, setOpen] = useState(false);
+  const night = useNightState();
+  const stale = useNewVersion(model.live.length > 0 && night === 'today'); // only poll on the night itself
   const { pathname } = useLocation();
   useEffect(() => { setOpen(false); }, [pathname]); // close the mobile menu after navigating
   return (
@@ -27,6 +53,11 @@ export default function App() {
             <span /><span /><span />
           </button>
           <div className={'links' + (open ? ' open' : '')}>
+            {model.live.map((t) => (
+              <NavLink key={t.number} to={`/tournaments/${t.number}`} className={({ isActive }) => 'link live-link' + (isActive ? ' active' : '')}>
+                <StatusBadge kind={liveKind(t, night)} small />
+              </NavLink>
+            ))}
             {links.map(([to, label, icon]) => (
               <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => 'link' + (isActive ? ' active' : '')}>
                 <span className="ico">{icon}</span>{label}
@@ -35,6 +66,7 @@ export default function App() {
           </div>
         </div>
       </nav>
+      {stale && <button className="update-bar" onClick={() => window.location.reload()}>🔄 New results available — tap to update</button>}
       {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
       <div className="container">
         <Routes>

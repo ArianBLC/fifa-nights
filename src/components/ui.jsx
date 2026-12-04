@@ -32,6 +32,10 @@ export function PageTitle({ children, icon, sub }) {
   );
 }
 
+export const LiveBadge = ({ small }) => <span className={'live-badge' + (small ? ' small' : '')}><i />LIVE</span>;
+export const StatusBadge = ({ kind, small }) => (kind === 'live'
+  ? <LiveBadge small={small} />
+  : <span className={`status-badge ${kind}` + (small ? ' small' : '')}>{kind === 'upcoming' ? 'COMING UP' : 'PAUSED'}</span>);
 export const Pos = ({ n }) => <span className={`pos ${n <= 3 ? 'p' + n : ''}`}>{n}</span>;
 export const Badge = ({ r }) => <span className={`badge ${r}`}>{r}</span>;
 export const signed = (n) => (n > 0 ? `+${n}` : `${n}`);

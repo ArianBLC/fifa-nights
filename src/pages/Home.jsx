@@ -1,23 +1,49 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { model, nextNight } from '../data/model.js';
-import { Countdown, MedalCabinet, PlayerLink, f2, pct } from '../components/ui.jsx';
+import { Countdown, MedalCabinet, StatusBadge, PlayerLink, f2, pct } from '../components/ui.jsx';
 import { TournamentGrid } from '../components/TournamentCard.jsx';
 import StandingsMatrix from '../components/StandingsMatrix.jsx';
+import { useNightState } from '../lib/useNight.js';
+import { formatNight, liveKind, statusLine } from '../lib/night.js';
 
 const RECENT = 3; // always show the 3 most recent tournaments
 
 export default function Home() {
   const leaders = model.allTime.slice(0, 8);
+  const night = useNightState();
+  const hasDate = night === 'before' || night === 'today';
   const when = new Date(nextNight.date);
   const dateStr = when.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const timeStr = when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return (
     <>
+      {model.live.map((t) => {
+        const kind = liveKind(t, night);
+        return (
+          <Link key={t.number} to={`/tournaments/${t.number}`} className={`live-banner ${kind}`}>
+            <StatusBadge kind={kind} />
+            <div>
+              <b>Fifa tournament {t.number}</b> · {statusLine(t, kind)}
+              {kind === 'upcoming' && night === 'before' ? ` · starts ${formatNight(nextNight.date)}` : ''}
+            </div>
+            <span className="muted">{kind === 'live' ? 'Follow live →' : 'See the groups →'}</span>
+          </Link>
+        );
+      })}
       <section className="hero">
-        <div className="muted">NEXT FIFA NIGHT</div>
-        <h1>{dateStr} · {timeStr}</h1>
-        <Countdown to={nextNight.date} />
+        <div className="muted">{night === 'today' ? 'FIFA NIGHT IS TODAY' : 'NEXT FIFA NIGHT'}</div>
+        {hasDate ? (
+          <>
+            <h1>{dateStr} · {timeStr}</h1>
+            <Countdown to={nextNight.date} />
+          </>
+        ) : (
+          <>
+            <h1>Date to be announced</h1>
+            <div className="muted">The next night has not been scheduled yet.</div>
+          </>
+        )}
         {nextNight.note && <div className="muted">{nextNight.note}</div>}
       </section>
 

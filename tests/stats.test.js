@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { standings, buildModel, headToHead, playerProfile } from '../src/lib/stats.js';
+import { prepareTournaments } from '../src/lib/phases.js';
 
 test('points, goal difference and ordering', () => {
   const t = standings([
@@ -25,7 +26,8 @@ test('tie broken by goal difference then goals scored', () => {
 test('real data: champions of tournaments 1-3', () => {
   const p = new URL('../src/data/generated.json', import.meta.url);
   if (!fs.existsSync(p)) return; // run `npm run import` first
-  const model = buildModel(JSON.parse(fs.readFileSync(p)).tournaments);
+  // only the historical leagues (1-3): later tournaments may be tests or still in progress
+  const model = buildModel(prepareTournaments(JSON.parse(fs.readFileSync(p)).tournaments.filter((t) => t.number <= 3)));
   assert.deepEqual(model.tournaments.map((t) => t.champion), ['Amir', 'Murat', 'Amir']);
   const t2 = model.tournaments[1].table;
   assert.equal(t2[0].pts, 19); assert.equal(t2[0].gd, 22);
@@ -36,7 +38,8 @@ test('real data: champions of tournaments 1-3', () => {
 test('head-to-head and profile are consistent', () => {
   const p = new URL('../src/data/generated.json', import.meta.url);
   if (!fs.existsSync(p)) return;
-  const model = buildModel(JSON.parse(fs.readFileSync(p)).tournaments);
+  // only the historical leagues (1-3): later tournaments may be tests or still in progress
+  const model = buildModel(prepareTournaments(JSON.parse(fs.readFileSync(p)).tournaments.filter((t) => t.number <= 3)));
   const h = headToHead(model, 'Arian', 'Murat');
   assert.equal(h.a.pts + h.b.pts, (h.a.w + h.b.w) * 3 + h.a.d * 2);
   assert.equal(h.a.w, h.b.l);

@@ -8,7 +8,7 @@
     "dev": "npm run import && vite",
     "build": "npm run import && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/stats.test.js"
+    "test": "node --test tests/"
   },
   "dependencies": {
     "react": "^18.3.1",

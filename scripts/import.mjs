@@ -1,10 +1,12 @@
 // Reads every data/*.xlsx and writes src/data/generated.json
 // Row format (first column): "Home HomeGoals AwayGoals Away", e.g. "Murat 3 1 Salman"
+// Optional phased format: see README ("format: phases" + "# Phase 1 | Group A | names" header rows)
 // File name format: "Fifa Tournement 3 (October 2026).xlsx"  -> number 3, month "October 2026"
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import XLSX from 'xlsx';
+import { buildPhased } from '../src/lib/phases.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = path.join(root, 'data');
@@ -31,27 +33,53 @@ for (const file of files) {
   const sheet = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
   const matches = [];
+  // "phases" format: first row "format: phases", then header rows "# Phase 1 | Group A | Amir, Arian, ..."
+  let format = 'league';
+  const sections = [];
+  let section = null;
   rows.forEach((r, i) => {
     // Accept either one cell "A 3 1 B" or separate cells A | 3 | 1 | B
     const cells = r.filter((c) => c !== null && String(c).trim() !== '');
     if (!cells.length) return;
     const text = cells.length === 1 ? String(cells[0]) : cells.join(' ');
+    const fm = text.match(/^\s*format\s*:\s*(\S+)\s*$/i);
+    if (fm && matches.length === 0 && !sections.length) {
+      if (fm[1].toLowerCase() !== 'phases') errors.push(`${file} row ${i + 1}: unknown format "${fm[1]}" (only "phases" is supported; leave the row out for a normal league)`);
+      else format = 'phases';
+      return;
+    }
+    if (format === 'phases' && text.trim().startsWith('#')) {
+      const parts = text.trim().replace(/^#\s*/, '').split('|').map((x) => x.trim());
+      const pm = parts[0].match(/^phase\s+(\d+)$/i);
+      if (!pm || !parts[1]) { errors.push(`${file} row ${i + 1}: header must look like "# Phase 1 | Group A | Amir, Arian, Murat, Salman" (got "${text}")`); section = null; return; }
+      const players = parts[2] ? parts[2].split(/[,;]/).map((x) => x.trim()).filter(Boolean) : null;
+      section = { phase: Number(pm[1]), name: parts[1], players, matches: [] };
+      sections.push(section);
+      return;
+    }
     const mm = text.match(rowRe);
     if (!mm) { errors.push(`${file} row ${i + 1}: cannot read "${text}"`); return; }
-    matches.push({ home: mm[1], away: mm[4], hg: Number(mm[2]), ag: Number(mm[3]) });
+    const match = { home: mm[1], away: mm[4], hg: Number(mm[2]), ag: Number(mm[3]) };
+    if (format === 'phases') {
+      if (!section) { errors.push(`${file} row ${i + 1}: match "${text}" comes before any "# Phase ..." header`); return; }
+      section.matches.push(match);
+    } else matches.push(match);
   });
-  tournaments.push({
-    number, year, monthIdx, month,
-    name: `Fifa tournament ${number} (${month} ${year})`,
-    matches,
-  });
+  const base = { number, year, monthIdx, month, name: `Fifa tournament ${number} (${month} ${year})` };
+  if (format === 'phases') {
+    const ph = buildPhased(sections);
+    ph.errors.forEach((e) => errors.push(`${file}: ${e}`));
+    tournaments.push({ ...base, format, sections, matches: ph.matches.map(({ home, away, hg, ag }) => ({ home, away, hg, ag })), declared: ph.players });
+  } else {
+    tournaments.push({ ...base, matches });
+  }
 }
 
 tournaments.sort((a, b) => a.number - b.number);
 
 // --- sanity checks -------------------------------------------------------
 const names = new Set();
-tournaments.forEach((t) => t.matches.forEach((x) => { names.add(x.home); names.add(x.away); }));
+tournaments.forEach((t) => { t.matches.forEach((x) => { names.add(x.home); names.add(x.away); }); (t.declared || []).forEach((p) => names.add(p)); });
 const list = [...names];
 const lev = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -68,6 +96,7 @@ for (let i = 0; i < list.length; i++)
       warnings.push(`Names "${list[i]}" and "${list[j]}" look almost identical - typo?`);
 
 for (const t of tournaments) {
+  if (t.format === 'phases') continue; // phased tournaments are validated by buildPhased
   const pc = new Map();
   t.matches.forEach((x) => {
     if (x.home === x.away) errors.push(`${t.name}: ${x.home} plays against themselves`);
@@ -90,5 +119,6 @@ if (errors.length) {
   process.exit(1);
 }
 warnings.forEach((w) => console.warn('warning:', w));
+tournaments.forEach((t) => { delete t.declared; });
 fs.writeFileSync(outFile, JSON.stringify({ tournaments }, null, 2));
 console.log(`Imported ${tournaments.length} tournaments, ${tournaments.reduce((s, t) => s + t.matches.length, 0)} matches, ${list.length} players -> src/data/generated.json`);

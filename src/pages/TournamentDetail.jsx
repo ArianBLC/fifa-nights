@@ -4,14 +4,16 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { model } from '../data/model.js';
 import { Avatar, MatchLine, StandingsTable, chartColors, tooltipStyle } from '../components/ui.jsx';
 import { Podium } from '../components/TournamentCard.jsx';
+import PhasedTournament from '../components/PhasedTournament.jsx';
 import { perspective } from '../lib/stats.js';
 
 export default function TournamentDetail() {
   const { n } = useParams();
   const [page, setPage] = useState(0);
   useEffect(() => { setPage(0); }, [n]); // back to the newest matches when switching tournament
-  const t = model.tournaments.find((x) => x.number === Number(n));
+  const t = [...model.tournaments, ...model.live].find((x) => x.number === Number(n));
   if (!t) return <p>Tournament not found. <Link to="/tournaments">Back</Link></p>;
+  if (t.phased) return <PhasedTournament t={t} />;
   const PAGE_SIZE = 5;
   const pages = Math.max(1, Math.ceil(t.matches.length / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
