@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { model, nextNight } from '../data/model.js';
 import { Avatar, LiveBadge, Pos, StandingsTable, StatusBadge, signed } from './ui.jsx';
 import { useNightState } from '../lib/useNight.js';
 import { formatNight, liveKind, statusLine } from '../lib/night.js';
+import { buildSchedule, stationSlug } from '../lib/schedule.js';
 import { Podium } from './TournamentCard.jsx';
 
 /** Links to the player page when there is a profile; live-only players just get avatar + name. */
@@ -16,49 +17,86 @@ function Who({ name, size = 24, right }) {
     : <span className="player">{inner}</span>;
 }
 
-/** One match in the schedule: names with avatars, "vs", or the score once it has been played. */
-function MatchCard({ f, group }) {
-  const m = f.match;
-  const left = f.placeholder ? f.a : m ? m.home : f.a;
-  const right = f.placeholder ? f.b : m ? m.away : f.b;
-  const side = (name, flip) => (f.placeholder
-    ? <span className="code">{name}</span>
-    : <Who name={name} size={30} right={flip} />);
+/** A player as avatar with the name underneath (links to the profile when there is one). */
+function Side({ name, code, win }) {
+  if (code) return <div className="vs-side"><span className="code">{name}</span></div>;
+  const inner = <><Avatar name={name} size={42} /><span>{name}</span></>;
+  const cls = 'vs-side' + (win ? ' win' : '');
+  return model.allPlayers.includes(name)
+    ? <Link to={`/players/${encodeURIComponent(name)}`} className={cls}>{inner}</Link>
+    : <div className={cls}>{inner}</div>;
+}
+
+/** One match: avatar + name, "vs" (or the score once played), avatar + name. */
+function Cell({ m }) {
+  if (!m) return <div className="vs-m empty">–</div>;
+  const { f } = m;
+  const played = f.match;
+  const home = f.placeholder ? f.a : played ? played.home : f.a;
+  const away = f.placeholder ? f.b : played ? played.away : f.b;
   return (
-    <div className={'mcard' + (m ? ' played' : '')}>
-      <div className="mcard-group">{group}</div>
-      <div className="mcard-row">
-        <div className="mcard-l">{side(left, true)}</div>
-        <span className="mcard-s">{m ? `${m.hg} – ${m.ag}` : 'vs'}</span>
-        <div className="mcard-r">{side(right, false)}</div>
-      </div>
+    <div className={'vs-m' + (played ? ' played' : '') + (f.placeholder ? ' pending' : '')}>
+      <Side name={home} code={f.placeholder} win={played && played.hg > played.ag} />
+      <span className="vs-mid">{played ? `${played.hg} – ${played.ag}` : 'vs'}</span>
+      <Side name={away} code={f.placeholder} win={played && played.ag > played.hg} />
     </div>
   );
 }
 
-/** Slot k = the k-th match of group A next to the k-th match of group B (no clock times). */
-function Schedule({ p, current, live }) {
-  const [a, b] = p.sections;
-  const next = live && p.phase === current && a.players
-    ? a.fixtures.findIndex((f, k) => !f.match || !b.fixtures[k].match) : -1;
+/** Which match goes in which column of a slot: its station, otherwise the next free column. */
+function cellsFor(slot, cols) {
+  const out = cols.map((col) => slot.matches.find((m) => m.station === col) || null);
+  slot.matches.filter((m) => !m.station).forEach((m) => {
+    const i = out.indexOf(null);
+    if (i >= 0) out[i] = m;
+  });
+  return out;
+}
+
+/**
+ * Timetable of one phase: a row per time slot, a column per station (or per group when no stations are set).
+ * The room picture is shown once, at the top of its column.
+ */
+function Schedule({ sp, p, current, live, stations }) {
+  const cols = stations || p.sections.map((x) => x.label);
+  const next = live && p.phase === current && p.sections[0].players
+    ? sp.slots.findIndex((slot) => slot.matches.some((m) => !m.f.match)) : -1;
   return (
     <div className="sched">
       <h3>Schedule</h3>
-      {a.fixtures.map((f, k) => {
-        const both = f.match && b.fixtures[k].match;
-        return (
-          <div key={k} className={'sl-row' + (both ? ' done' : '') + (k === next ? ' next' : '')}>
-            <div className="sl-n">
-              <b>{k + 1}</b>
-              {k === next && <span className="up">Up next</span>}
+      <div className="tt" style={{ '--cols': cols.length }}>
+        <div className="tt-head">
+          <span />
+          {cols.map((col) => (
+            <div className="tt-col" key={col}>
+              {stations
+                ? (
+                  <>
+                    <span className="tt-room">
+                      <img src={`${import.meta.env.BASE_URL}rooms/${stationSlug(col)}.webp`} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                    </span>
+                    <b>{col}</b>
+                  </>
+                )
+                : <b className="tt-tag">{col}</b>}
             </div>
-            <div className="sl-pair">
-              <MatchCard f={f} group={a.label} />
-              <MatchCard f={b.fixtures[k]} group={b.label} />
+          ))}
+        </div>
+        {sp.slots.map((slot, k) => {
+          const done = slot.matches.every((m) => m.f.match);
+          return (
+            <div key={k} className={'tt-row' + (done ? ' done' : '') + (k === next ? ' next' : '')}>
+              <div className="tt-time">
+                <b>{slot.time || slot.n}</b>
+                {slot.end && <small>to {slot.end}</small>}
+                {stations && <span className="grp">{slot.matches[0].group}</span>}
+                {k === next && <span className="up">Up next</span>}
+              </div>
+              {cellsFor(slot, cols).map((m, i) => <Cell key={i} m={m} />)}
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -90,18 +128,18 @@ function SectionCard({ s, phase, kind }) {
   );
 }
 
-function PhasePanel({ p, ph, live, kind }) {
+function PhasePanel({ p, sp, ph, live, kind, stations }) {
   const played = p.sections.reduce((n, s) => n + s.played, 0);
   return (
     <section className="card">
       <div className="phase-head">
         <h2>Phase {p.phase}</h2>
-        <span className="muted">{played}/12 matches</span>
+        <span className="muted">{sp.start ? `${sp.start} – ${sp.end} · ` : ''}{played}/12 matches</span>
       </div>
       <div className="phase-grid">
         {p.sections.map((s) => <SectionCard key={s.id} s={s} phase={p.phase} kind={kind} />)}
       </div>
-      <Schedule p={p} current={ph.current} live={live} />
+      <Schedule sp={sp} p={p} current={ph.current} live={live} stations={stations} />
     </section>
   );
 }
@@ -146,6 +184,7 @@ export default function PhasedTournament({ t }) {
   const tab = TABS.includes(params.get('tab')) ? params.get('tab') : fallback;
   const pick = (v) => setParams(v === fallback ? {} : { tab: v }, { replace: true });
   const phase = ph.phases.find((p) => String(p.phase) === tab);
+  const sched = useMemo(() => buildSchedule(ph, t.settings), [ph, t.settings]);
 
   return (
     <>
@@ -186,7 +225,7 @@ export default function PhasedTournament({ t }) {
         </button>
       </div>
 
-      {phase ? <PhasePanel p={phase} ph={ph} live={live} kind={kind} /> : <Overall t={t} live={live} />}
+      {phase ? <PhasePanel p={phase} sp={sched.phases[phase.phase - 1]} ph={ph} live={live} kind={kind} stations={sched.stations} /> : <Overall t={t} live={live} />}
     </>
   );
 }

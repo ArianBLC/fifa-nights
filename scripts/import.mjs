@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import XLSX from 'xlsx';
 import { buildPhased } from '../src/lib/phases.js';
+import { SETTING_KEYS, buildSchedule, parseSettings } from '../src/lib/schedule.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = path.join(root, 'data');
@@ -18,6 +19,7 @@ const nameRe = /(\d+)\s*\(\s*([A-Za-z]+)\s+(\d{4})\s*\)/;
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 const errors = [];
+const scheduleWarnings = [];
 const tournaments = [];
 
 for (const file of files) {
@@ -37,6 +39,7 @@ for (const file of files) {
   let format = 'league';
   const sections = [];
   let section = null;
+  const settingRows = []; // optional timetable rows before the first "# Phase" row
   rows.forEach((r, i) => {
     // Accept either one cell "A 3 1 B" or separate cells A | 3 | 1 | B
     const cells = r.filter((c) => c !== null && String(c).trim() !== '');
@@ -46,6 +49,12 @@ for (const file of files) {
     if (fm && matches.length === 0 && !sections.length) {
       if (fm[1].toLowerCase() !== 'phases') errors.push(`${file} row ${i + 1}: unknown format "${fm[1]}" (only "phases" is supported; leave the row out for a normal league)`);
       else format = 'phases';
+      return;
+    }
+    const sm = text.match(/^\s*([A-Za-z]+)\s*:\s*(.+?)\s*$/);
+    if (format === 'phases' && !sections.length && sm) {
+      if (SETTING_KEYS.includes(sm[1].toLowerCase())) settingRows.push({ key: sm[1], value: sm[2], row: i + 1 });
+      else errors.push(`${file} row ${i + 1}: unknown setting "${sm[1]}" (use ${SETTING_KEYS.join(', ')})`);
       return;
     }
     if (format === 'phases' && text.trim().startsWith('#')) {
@@ -69,7 +78,15 @@ for (const file of files) {
   if (format === 'phases') {
     const ph = buildPhased(sections);
     ph.errors.forEach((e) => errors.push(`${file}: ${e}`));
-    tournaments.push({ ...base, format, sections, matches: ph.matches.map(({ home, away, hg, ag }) => ({ home, away, hg, ag })), declared: ph.players });
+    const { settings, errors: settingErrors } = parseSettings(settingRows);
+    settingErrors.forEach((e) => errors.push(`${file}: ${e}`));
+    if (settings) {
+      Object.keys(settings.pins).forEach((p) => {
+        if (ph.players.length && !ph.players.includes(p)) errors.push(`${file}: "always:" names ${p}, who is not in the tournament (${ph.players.join(', ')})`);
+      });
+      buildSchedule(ph, settings).warnings.forEach((w) => scheduleWarnings.push(`${file}: ${w}`));
+    }
+    tournaments.push({ ...base, format, sections, ...(settings ? { settings } : {}), matches: ph.matches.map(({ home, away, hg, ag }) => ({ home, away, hg, ag })), declared: ph.players });
   } else {
     tournaments.push({ ...base, matches });
   }
@@ -89,7 +106,7 @@ const lev = (a, b) => {
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 };
-const warnings = [];
+const warnings = [...scheduleWarnings];
 for (let i = 0; i < list.length; i++)
   for (let j = i + 1; j < list.length; j++)
     if (lev(list[i].toLowerCase(), list[j].toLowerCase()) <= 1)

@@ -42,6 +42,27 @@ Amir 2 1 Arian
 - Each group is a single round robin (6 matches), 36 matches in total. The final table sums all of them.
 - A tournament is "live" until all 36 matches are in. While live it stays out of medals, trophies and the all-time table; the moment the last match is in, it counts like any other tournament.
 - While a tournament is live, open pages check every 30 s and offer a "New results available" button after you publish.
+### Optional timetable and stations
+
+Add any of these rows right under `format: phases` (before the first `# Phase` row). All are optional.
+
+```
+format: phases
+start: 13:00                      time of the first game
+game: 8                           minutes of play per game (e.g. 2 halves of 4)
+changeover: 7                     minutes after each game to change squad / move rooms (optional)
+break: 60                         minutes of rest between phases
+stations: Living room, Office     your consoles
+always: Amir = Living room        this player's games are always on that station
+```
+
+- With `start` + `game`, every match gets a time ("13:00 to 13:08"), and each phase shows its time span. A new slot starts every `game` + `changeover` minutes, and the next phase starts after the last changeover plus `break`. Phases that are not decided yet still show their times.
+- With `stations`, the matches played together are the **two matches of the same group round** (they never share a player). Groups alternate (A1, B1, A1, B1 ...), so nobody plays twice in a row. Without `stations`, match 1 of group A is played next to match 1 of group B, as before.
+- `always:` pins players to a station (`Amir = Living room; Ozan = Office` for several). Everyone else takes whatever station is free. If a phase is not decided yet, the station is left open until it is.
+- The room shows as a picture next to its name. The picture is `public/rooms/<station name in lowercase, spaces as dashes>.webp`, e.g. `living-room.webp`, `office.webp`: a transparent WebP (or PNG converted to WebP, about 360px wide). Do not save cut-out pictures as JPEG, the transparent area turns black. A station without a picture just shows its name.
+- A mistake (bad time, unknown station, a name that is not in the tournament) fails the build with the row number. Two pinned players needing the same station at the same time only gives a warning.
+- Not supported yet when results are entered through the `/admin` page: that path has no timetable.
+
 - Sample files live in `data/_samples/` (ignored by the build): copy one into `data/` to try it.
 
 ## Run locally

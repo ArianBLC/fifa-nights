@@ -395,23 +395,6 @@ table.mini tr.z-down.locked td:first-child { box-shadow: inset 3px 0 0 #f0566a; 
 table.mini td, table.mini th { height: 34px; }
 
 /* ---------- match schedule ---------- */
-.sched { margin-top: 16px; }
-.sched h3 { margin: 0 0 8px; font-size: 1.05rem; }
-.sl-row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #1a2c23; }
-.sl-row.done { opacity: .7; }
-.sl-row.next { background: #2ee07a0d; border-radius: 12px; border-top-color: transparent; padding-left: 6px; padding-right: 6px; }
-.sl-n { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.sl-n b { width: 34px; height: 34px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
-.sl-n .up { font-size: .6rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 800; white-space: nowrap; }
-.sl-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 640px) { .sl-pair { grid-template-columns: 1fr; } .sl-row { grid-template-columns: 44px 1fr; } }
-.mcard { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
-.mcard-group { font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
-.mcard-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
-.mcard-l { display: flex; justify-content: flex-end; } .mcard-r { display: flex; justify-content: flex-start; }
-.mcard-l .player, .mcard-r .player { font-weight: 700; font-size: .9rem; }
-.mcard-s { min-width: 42px; text-align: center; color: var(--muted); font-size: .8rem; font-weight: 700; }
-.mcard.played .mcard-s { color: var(--text); font-size: 1rem; font-weight: 800; background: #0b1410; border-radius: 8px; padding: 2px 8px; }
 
 .status-badge { display: inline-flex; align-items: center; font-weight: 800; font-size: .72rem; letter-spacing: .1em; padding: 4px 10px; border-radius: 99px; }
 .status-badge.small { font-size: .62rem; padding: 2px 8px; }
@@ -476,3 +459,43 @@ table.mini td, table.mini th { height: 34px; }
 .phase-head h2 { margin: 0; }
 .phase-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; align-items: stretch; }
 @media (max-width: 640px) { .phase-grid { grid-template-columns: 1fr; } }
+
+/* ---------- times and stations in the schedule ---------- */
+
+/* ---------- timetable of one phase: time rows x room columns ---------- */
+.sched { margin-top: 18px; }
+.sched h3 { margin: 0 0 10px; font-size: 1.05rem; }
+.tt-head, .tt-row { display: grid; grid-template-columns: 58px repeat(var(--cols), minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.tt-head { margin-bottom: 8px; align-items: end; }
+.tt-col { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
+.tt-col b { font-size: .95rem; }
+/* the room picture sits straight on the page (transparent WebP), only a soft glow behind it */
+.tt-room { display: flex; align-items: center; justify-content: center; width: 100%; height: 96px;
+  background: radial-gradient(closest-side, #ffffff22, #ffffff00); }
+.tt-room img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tt-tag { background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 3px 14px; }
+.tt-row { padding: 7px 0; border-top: 1px solid #1a2c23; }
+.tt-row.done { opacity: .72; }
+.tt-row.next { background: #2ee07a0d; border-radius: 14px; border-top-color: transparent; margin: 0 -6px; padding: 7px 6px; }
+.tt-time { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.25; }
+.tt-time b { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.tt-time small { font-size: .62rem; color: var(--muted); white-space: nowrap; }
+.tt-time .grp { margin-top: 3px; font-size: .66rem; font-weight: 800; letter-spacing: .05em; color: var(--muted); background: var(--panel2);
+  border: 1px solid var(--line); border-radius: 99px; padding: 0 7px; }
+.tt-time .up { margin-top: 3px; font-size: .58rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 800; white-space: nowrap; }
+/* a match: two avatars with their names underneath, "vs" or the score in between */
+.vs-m { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; min-width: 0; padding: 10px 6px;
+  border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.vs-m.empty { display: flex; justify-content: center; background: transparent; border-style: dashed; color: var(--muted); }
+.vs-m.pending { background: transparent; border-style: dashed; }
+.vs-side { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; color: var(--text); }
+.vs-side span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; font-weight: 700; }
+.vs-side.win span { color: var(--accent); }
+.vs-mid { min-width: 24px; text-align: center; color: var(--muted); font-size: .72rem; font-weight: 700; }
+.vs-m.played .vs-mid { color: var(--text); font-size: .95rem; font-weight: 800; }
+@media (max-width: 640px) {
+  .tt-head, .tt-row { grid-template-columns: 50px repeat(var(--cols), minmax(0, 1fr)); gap: 6px; }
+  .tt-room { height: 78px; }
+  .vs-m { padding: 8px 3px; gap: 2px; }
+  .vs-side span { font-size: .7rem; }
+}
