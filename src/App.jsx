@@ -12,20 +12,26 @@ import { model } from './data/model.js';
 import { StatusBadge } from './components/ui.jsx';
 import { useNightState } from './lib/useNight.js';
 import { liveKind } from './lib/night.js';
+import { fetchLive, liveSignature } from './lib/api.js';
+import { store } from './data/liveStore.js';
+import Admin from './pages/Admin.jsx';
 
 const links = [
   ['/', 'Home', '🏠'], ['/tournaments', 'Tournaments', '🏟️'], ['/players', 'Players', '👥'],
   ['/all-time', 'All-time', '📊'], ['/hall-of-fame', 'Hall of Fame', '🏛️'], ['/trophies', 'Trophies', '🏆'],
 ];
 
-// While a tournament is in progress, check every 30 s whether a newer version of the site was published.
+// While a tournament is in progress, check every 30 s whether new results / a new next-night date
+// were saved in the live API, or a newer build of the site was published.
 function useNewVersion(active) {
   const [stale, setStale] = useState(false);
   useEffect(() => {
-    if (!active || import.meta.env.DEV) return undefined;
+    if (!active) return undefined;
     const loaded = [...document.scripts].map((s) => s.src.match(/assets\/index-[\w-]+\.js/)?.[0]).find(Boolean);
-    if (!loaded) return undefined;
     const check = async () => {
+      const data = await fetchLive();
+      if (data && liveSignature(data) !== store.sig) { setStale(true); return; }
+      if (!loaded || import.meta.env.DEV) return;
       try {
         const html = await (await fetch(`${import.meta.env.BASE_URL}index.html?_=${Date.now()}`, { cache: 'no-store' })).text();
         const latest = html.match(/assets\/index-[\w-]+\.js/)?.[0];
@@ -78,6 +84,7 @@ export default function App() {
           <Route path="/all-time" element={<AllTime />} />
           <Route path="/hall-of-fame" element={<HallOfFame />} />
           <Route path="/trophies" element={<Trophies />} />
+          <Route path="/admin" element={<Admin />} />
           <Route path="/head-to-head" element={<Navigate to="/players" replace />} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
