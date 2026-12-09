@@ -1,0 +1,8 @@
+# Live-results API. Deploy with:  npm run worker:deploy
+name = "fifa-nights-api"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "RESULTS"
+id = "7b1cc54f39fe454dbb97ce52c4d5e948"
