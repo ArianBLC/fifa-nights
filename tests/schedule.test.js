@@ -117,7 +117,7 @@ test('undecided phases: time is known, station only when nobody is pinned', () =
 
   const { settings: free } = settings([['stations', 'Living room, Office']]);
   const open = buildSchedule(groupsOnly(), free);
-  assert.deepEqual(open.phases[1].slots[0].matches.map((x) => x.station), ['Living room', 'Office']);
+  open.phases[1].slots.forEach((sl) => assert.equal(new Set(sl.matches.map((x) => x.station)).size, 2)); // two different rooms, none left open
 });
 
 test('one station: one match at a time', () => {
@@ -174,4 +174,46 @@ test('more or fewer phases: the schedule and the phase count follow', () => {
   const five = buildPhased([sec(1, 'Group A', A), sec(1, 'Group B', B)], { phases: 5 });
   assert.equal(buildSchedule(five, s).phases[4].start, '22:10');                  // 15:30 + 4 x (6 x 15 min + 10 min break)
   assert.equal(five.phases[4].sections[0].slots[0], '1st A4');
+});
+
+/** Games per player in each room, over the first phase. */
+function roomCounts(settingsObj) {
+  const counts = {};
+  for (const sl of buildSchedule(groupsOnly(), settingsObj).phases[0].slots) {
+    for (const m of sl.matches) for (const p of [m.f.a, m.f.b]) {
+      counts[p] = counts[p] || {};
+      counts[p][m.station] = (counts[p][m.station] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
+test('rooms are shared fairly: no group is always in the same room', () => {
+  const { settings: s } = settings(FULL);                                   // Amir is pinned to the living room
+  const slots = buildSchedule(groupsOnly(), s).phases[0].slots;
+  for (const group of ['A1', 'B1']) {
+    const rooms = new Set(slots.slice(0, 4).flatMap((sl) => sl.matches).filter((m) => m.group === group).map((m) => m.station));
+    assert.equal(rooms.size, 2, `${group} used only one room in the mixed slots`);
+  }
+  // before the balancing, Arian played all 3 games in the living room and Mehran all 3 in the office
+  const counts = roomCounts(s);
+  for (const p of ['Arian', 'Ozan', 'Salman', 'Mehdi', 'Mehran', 'Murat']) {
+    const lr = counts[p]['Living room'] || 0, of = counts[p].Office || 0;
+    assert.ok(lr >= 1 && of >= 1, `${p} played ${lr} in the living room and ${of} in the office`);
+  }
+});
+
+test('rooms are shared fairly without any pinned player: both groups use both rooms', () => {
+  const { settings: s } = settings([['stations', 'Living room, Office']]);
+  const slots = buildSchedule(groupsOnly(), s).phases[0].slots;
+  for (const group of ['A1', 'B1']) {
+    const rooms = new Set(slots.slice(0, 4).flatMap((sl) => sl.matches).filter((m) => m.group === group).map((m) => m.station));
+    assert.equal(rooms.size, 2, `${group} used only one room in the mixed slots`);
+  }
+});
+
+test('the room plan is the same every time (no real randomness, so every phone shows the same)', () => {
+  const { settings: s } = settings(FULL);
+  const plan = () => buildSchedule(groupsOnly(), s).phases.flatMap((p) => p.slots.flatMap((sl) => sl.matches.map((m) => m.station)));
+  assert.deepEqual(plan(), plan());
 });

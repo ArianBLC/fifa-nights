@@ -76,8 +76,18 @@ export function parseSettings(entries) {
   return { settings: errors.length ? null : s, errors };
 }
 
-/** Puts a slot's matches on stations: pinned players first, the rest on whatever is free. */
-function assignStations(matches, stations, pins, warnings, where) {
+/** All ordered ways to pick k of the items. */
+const permutations = (items, k) => (k === 0 ? [[]]
+  : items.flatMap((x, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)], k - 1).map((rest) => [x, ...rest])));
+/** A small fixed "random" number from a string: looks mixed, but is the same on every phone and every refresh. */
+const hash = (str) => [...str].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+
+/**
+ * Puts a slot's matches on stations. Pinned players keep their station. The other matches go to the room that keeps their
+ * players' rooms most even so far (`usage`), so everybody gets a fair share of each room; ties are broken by a fixed
+ * pseudo-random pick, so no group is always in the same room.
+ */
+function assignStations(matches, stations, pins, warnings, where, usage) {
   const taken = new Set();
   const res = matches.map(() => null);
   const hasPins = Object.keys(pins).length > 0;
@@ -89,11 +99,36 @@ function assignStations(matches, stations, pins, warnings, where) {
     if (taken.has(want)) { warnings.push(`${where}: ${m.f.a} vs ${m.f.b} also needs ${want}, but it is taken at the same time`); return; }
     res[i] = want; taken.add(want);
   });
+
+  const open = matches.map((_, i) => i).filter((i) => !res[i] && !(matches[i].f.placeholder && hasPins)); // players unknown yet: station too
+  const free = stations.filter((x) => !taken.has(x));
+  const k = Math.min(open.length, free.length);
+  if (k > 0) {
+    const chosen = open.slice(0, k);
+    // how uneven a player's rooms would be after this game (squared, so two small imbalances beat one big one)
+    const unevenAfter = (player, st) => {
+      const counts = stations.map((x) => (usage[player]?.[x] ?? 0) + (x === st ? 1 : 0));
+      const mean = counts.reduce((sum, n) => sum + n, 0) / counts.length;
+      return counts.reduce((sum, n) => sum + (n - mean) ** 2, 0);
+    };
+    const cost = (i, st) => {
+      const f = matches[i].f;
+      return f.placeholder ? 0 : unevenAfter(f.a, st) + unevenAfter(f.b, st);
+    };
+    const options = permutations(free, k).map((pick) => ({ pick, total: chosen.reduce((sum, i, j) => sum + cost(i, pick[j]), 0) }));
+    const best = Math.min(...options.map((o) => o.total));
+    const ties = options.filter((o) => o.total === best);
+    const { pick } = ties[hash(where) % ties.length];
+    chosen.forEach((i, j) => { res[i] = pick[j]; });
+  }
+
+  // remember who played where, so later slots even it out
   matches.forEach((m, i) => {
-    if (res[i]) return;
-    if (m.f.placeholder && hasPins) return; // players unknown yet, so the station is too
-    const free = stations.find((x) => !taken.has(x));
-    if (free) { res[i] = free; taken.add(free); }
+    if (!res[i] || m.f.placeholder) return;
+    for (const player of [m.f.a, m.f.b]) {
+      usage[player] = usage[player] || {};
+      usage[player][res[i]] = (usage[player][res[i]] || 0) + 1;
+    }
   });
   return res;
 }
@@ -112,6 +147,7 @@ export function buildSchedule(ph, settings) {
   const pause = settings?.break || 0;
   const pins = settings?.pins || {};
   const warnings = [];
+  const usage = {}; // player -> { station: games so far }, to share the rooms fairly
   let clock = settings?.startMin ?? 0;
 
   const phases = ph.phases.map((p) => {
@@ -145,7 +181,7 @@ export function buildSchedule(ph, settings) {
       }
     }
     const slots = groups.map((matches, i) => {
-      const on = stations ? assignStations(matches, stations, pins, warnings, `Phase ${p.phase} slot ${i + 1}`) : matches.map(() => null);
+      const on = stations ? assignStations(matches, stations, pins, warnings, `Phase ${p.phase} slot ${i + 1}`, usage) : matches.map(() => null);
       return {
         n: i + 1,
         time: timed ? formatClock(clock + i * step) : null,
