@@ -1,15 +1,17 @@
-// Pure logic for the "phases" tournament format (8 players, 3 phases). No React / DOM in here.
+// Pure logic for the "phases" tournament format (8 players, a chosen number of phases, 3 by default). No React / DOM in here.
 //
 //   Phase 1: Group A + Group B (4 players each, single round robin)
-//   Phase 2: Group A = top 2 of A + top 2 of B     Group B = bottom 2 of A + bottom 2 of B
-//   Phase 3: Group A = top 2 of A + top 2 of B (of phase 2)     Group B = the other four
+//   Phase k: Group A = top 2 of A + top 2 of B of phase k-1     Group B = the other four
 //   Final table: every match of every phase summed.
 import { standings } from './stats.js';
+import { leagueExpected, roundRobin } from './league.js';
 
 export const MATCHES_PER_SECTION = 6;
 export const SECTIONS_PER_PHASE = 2;
-export const PHASE_COUNT = 3;
-export const TOTAL_MATCHES = MATCHES_PER_SECTION * SECTIONS_PER_PHASE * PHASE_COUNT; // 36
+export const DEFAULT_PHASES = 3;
+export const MAX_PHASES = 5;
+/** Matches in a phased tournament with n phases (12 per phase). */
+export const matchesFor = (n = DEFAULT_PHASES) => MATCHES_PER_SECTION * SECTIONS_PER_PHASE * n;
 
 // Where each section's players come from (labels shown while the section is still empty).
 const GA = { key: 'group a', name: 'Group A' };
@@ -18,27 +20,15 @@ const GB = { key: 'group b', name: 'Group B' };
 // Placeholders say where a player comes from: "1st A1" = winner of group A1.
 const from = (n) => [`1st A${n}`, `2nd A${n}`, `1st B${n}`, `2nd B${n}`];
 const rest = (n) => [`3rd A${n}`, `4th A${n}`, `3rd B${n}`, `4th B${n}`];
-const TEMPLATE = [
-  { phase: 1, sections: [{ ...GA, slots: [] }, { ...GB, slots: [] }] },
-  { phase: 2, sections: [{ ...GA, slots: from(1) }, { ...GB, slots: rest(1) }] },
-  { phase: 3, sections: [{ ...GA, slots: from(2) }, { ...GB, slots: rest(2) }] },
-];
+/** The shape of a tournament with `count` phases: which sections exist and where their players come from. */
+const templateFor = (count) => Array.from({ length: count }, (_, i) => {
+  const phase = i + 1;
+  return { phase, sections: phase === 1
+    ? [{ ...GA, slots: [] }, { ...GB, slots: [] }]
+    : [{ ...GA, slots: from(phase - 1) }, { ...GB, slots: rest(phase - 1) }] };
+});
 
-/** Single round robin by the circle method: 4 players -> 3 rounds of 2 matches. */
-export function roundRobin(players) {
-  const list = [...players];
-  if (list.length % 2) list.push(null);
-  const n = list.length;
-  const out = [];
-  for (let r = 0; r < n - 1; r++) {
-    for (let i = 0; i < n / 2; i++) {
-      const a = list[i], b = list[n - 1 - i];
-      if (a && b) out.push({ round: r + 1, a, b });
-    }
-    list.splice(1, 0, list.pop()); // rotate everyone except the first
-  }
-  return out;
-}
+export { roundRobin };
 
 const pairKey = (a, b) => [a, b].sort().join('|');
 export const sectionId = (phase, key) => `${phase}:${key}`;
@@ -50,14 +40,17 @@ export const sectionKey = (name) => {
 
 /**
  * rawSections: [{ phase, name, players: string[]|null, matches: [{home,away,hg,ag}] }]
+ * opts.phases: how many phases the tournament has (default 3).
  * Returns the full skeleton (every phase / section, filled in as far as the results allow).
  */
-export function buildPhased(rawSections) {
+export function buildPhased(rawSections, opts = {}) {
+  const count = Number.isInteger(opts.phases) && opts.phases >= 1 ? opts.phases : DEFAULT_PHASES;
+  const TEMPLATE = templateFor(count);
   const errors = [];
   const raw = new Map();
   for (const s of rawSections) {
     const tpl = TEMPLATE.find((p) => p.phase === s.phase)?.sections.find((x) => x.key === sectionKey(s.name));
-    if (!tpl) { errors.push(`Unknown section "Phase ${s.phase} | ${s.name}" (use Group A or Group B; phases 1-3)`); continue; }
+    if (!tpl) { errors.push(`Unknown section "Phase ${s.phase} | ${s.name}" (use Group A or Group B; phases 1-${count})`); continue; }
     const id = sectionId(s.phase, tpl.key);
     if (raw.has(id)) { errors.push(`Section "Phase ${s.phase} | ${tpl.name}" appears twice`); continue; }
     raw.set(id, s);
@@ -120,52 +113,56 @@ export function buildPhased(rawSections) {
   const doneAll = (secs) => secs.every((s) => s.state === 'done');
   const names = (s, from, to) => s.table.slice(from, to).map((r) => r.player);
 
-  // ---- phase 2: from phase 1 -------------------------------------------
-  const ready1 = doneAll(p1);
-  const p2 = TEMPLATE[1].sections.map((tpl, i) => make(2, tpl,
-    ready1 ? [...names(p1[0], i * 2, i * 2 + 2), ...names(p1[1], i * 2, i * 2 + 2)] : null));
-
-  // ---- phase 3: from phase 2 -------------------------------------------
-  const ready2 = ready1 && doneAll(p2);
-  const p3 = TEMPLATE[2].sections.map((tpl, i) => make(3, tpl,
-    ready2 ? [...names(p2[0], i * 2, i * 2 + 2), ...names(p2[1], i * 2, i * 2 + 2)] : null));
-
-  // players written next to a later header must agree with what the results decided
-  for (const s of [...p2, ...p3]) {
-    const given = raw.get(s.id)?.players;
-    if (given?.length && s.players && [...given].sort().join() !== s.players.join())
-      errors.push(`Phase ${s.phase} ${s.name}: header lists ${given.join(', ')} but the results qualify ${s.players.join(', ')}`);
+  // ---- phases 2..n: each is decided by the one before ----------------------
+  const perPhase = [p1];
+  for (let k = 2; k <= count; k++) {
+    const prev = perPhase[k - 2];
+    const ready = doneAll(prev);
+    perPhase.push(TEMPLATE[k - 1].sections.map((tpl, i) => make(k, tpl,
+      ready ? [...names(prev[0], i * 2, i * 2 + 2), ...names(prev[1], i * 2, i * 2 + 2)] : null)));
   }
 
-  const phases = [[1, p1], [2, p2], [3, p3]].map(([phase, sections]) => {
+  // players written next to a later header must agree with what the results decided
+  for (const s2 of perPhase.slice(1).flat()) {
+    const given = raw.get(s2.id)?.players;
+    if (given?.length && s2.players && [...given].sort().join() !== s2.players.join())
+      errors.push(`Phase ${s2.phase} ${s2.name}: header lists ${given.join(', ')} but the results qualify ${s2.players.join(', ')}`);
+  }
+
+  const phases = perPhase.map((sections, i) => {
+    const phase = i + 1;
     const all = (st) => sections.every((s) => s.state === st);
     const state = all('waiting') ? 'waiting' : all('done') ? 'done'
       : sections.some((s) => s.played > 0) ? 'live' : 'ready';
     return { phase, title: `Phase ${phase}`, state, sections };
   });
-  const current = phases.find((p) => p.state !== 'done')?.phase ?? PHASE_COUNT;
+  const current = phases.find((p) => p.state !== 'done')?.phase ?? count;
   const players = [...new Set(p1.flatMap((s) => s.players || []))].sort((a, b) => a.localeCompare(b));
 
   // mark who is (or will be) moving on, so the page can shade the rows
   for (const phase of phases) {
     for (const s of phase.sections) {
       if (!s.table) continue;
-      s.table = s.table.map((r) => ({ ...r, zone: phase.phase === 3 ? null : r.pos <= 2 ? 'up' : 'down', locked: s.state === 'done' }));
+      s.table = s.table.map((r) => ({ ...r, zone: phase.phase === count ? null : r.pos <= 2 ? 'up' : 'down', locked: s.state === 'done' }));
     }
   }
 
   return {
     phases, players, matches: flat, current, errors,
     status: phases.every((p) => p.state === 'done') ? 'done' : 'live',
-    expected: TOTAL_MATCHES,
+    expected: matchesFor(count), count,
   };
 }
 
 /** Turns raw "phases" tournaments into the flat shape buildModel understands (leagues pass through untouched). */
 export function prepareTournaments(raw) {
   return raw.map((t) => {
+    if (t.format === 'roundrobin') { // a league run live from the admin page: in progress until every fixture is played
+      const expected = leagueExpected(t.players.length, t.legs);
+      return { ...t, seed: t.players, expected, status: t.matches.length >= expected ? 'done' : 'live' };
+    }
     if (t.format !== 'phases') return t;
-    const ph = buildPhased(t.sections);
+    const ph = buildPhased(t.sections, { phases: t.phaseCount });
     return { ...t, matches: ph.matches, seed: ph.players, status: ph.status, phased: ph };
   });
 }

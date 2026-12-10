@@ -12,7 +12,10 @@ root.render(<div className="container"><p className="muted" style={{ marginTop: 
 // Ask the live API first (short timeout, falls back to the built data), then load the app:
 // everything else reads the data synchronously from data/model.js, which is evaluated by this import.
 fetchLive().then((data) => {
-  if (data) { store.live = data.tournament ? data : null; store.next = data.nextNight; store.sig = liveSignature(data); }
+  if (data) {
+    store.live = data.tournament ? data : null; store.next = data.nextNight; store.sig = liveSignature(data);
+    store.settings = data.settings || null; store.archived = data.archived || [];
+  }
   return import('./App.jsx');
 }).then(({ default: App }) => {
   // HashRouter works on static hosting without any server-side redirects.

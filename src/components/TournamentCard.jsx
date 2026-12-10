@@ -29,7 +29,7 @@ export function Podium({ t, scale = 1 }) {
 }
 
 function LiveCard({ t }) {
-  const ph = t.phased;
+  const expected = t.phased?.expected ?? t.expected; // phases tournaments know it from their phases, leagues from the player count
   const kind = liveKind(t, useNightState());
   return (
     <Link to={`/tournaments/${t.number}`} className="tcard live">
@@ -39,7 +39,7 @@ function LiveCard({ t }) {
         <div className="tcard-date">{t.month} {t.year}</div>
         <div className="tcard-icons">
           <span>👥 {t.players.length} players</span>
-          <span>⚽ {t.matches.length}/{ph.expected} matches</span>
+          <span>⚽ {t.matches.length}/{expected} matches</span>
         </div>
       </div>
       <div className="live-body">
@@ -47,7 +47,7 @@ function LiveCard({ t }) {
         <div className="live-avs">
           {t.players.map((p) => <Avatar key={p} name={p} size={38} />)}
         </div>
-        <div className="progress"><div style={{ width: `${(t.matches.length / ph.expected) * 100}%` }} /></div>
+        <div className="progress"><div style={{ width: `${(t.matches.length / expected) * 100}%` }} /></div>
       </div>
     </Link>
   );

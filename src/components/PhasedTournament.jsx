@@ -6,16 +6,7 @@ import { useNightState } from '../lib/useNight.js';
 import { formatNight, liveKind, statusLine } from '../lib/night.js';
 import { buildSchedule, stationSlug } from '../lib/schedule.js';
 import { Podium } from './TournamentCard.jsx';
-
-/** Links to the player page when there is a profile; live-only players just get avatar + name. */
-function Who({ name, size = 24, right }) {
-  const inner = right
-    ? <><span>{name}</span><Avatar name={name} size={size} /></>
-    : <><Avatar name={name} size={size} /><span>{name}</span></>;
-  return model.allPlayers.includes(name)
-    ? <Link to={`/players/${encodeURIComponent(name)}`} className="player">{inner}</Link>
-    : <span className="player">{inner}</span>;
-}
+import Who from './Who.jsx';
 
 /** A player as avatar with the name underneath (links to the profile when there is one). */
 function Side({ name, code, win }) {
@@ -89,7 +80,7 @@ function Schedule({ sp, p, current, live, stations }) {
               <div className="tt-time">
                 <b>{slot.time || slot.n}</b>
                 {slot.end && <small>to {slot.end}</small>}
-                {stations && <span className="grp">{slot.matches[0].group}</span>}
+                {stations && <span className="grp">{[...new Set(slot.matches.map((m) => m.group))].join('+')}</span>}
                 {k === next && <span className="up">Up next</span>}
               </div>
               {cellsFor(slot, cols).map((m, i) => <Cell key={i} m={m} />)}
@@ -134,7 +125,7 @@ function PhasePanel({ p, sp, ph, live, kind, stations }) {
     <section className="card">
       <div className="phase-head">
         <h2>Phase {p.phase}</h2>
-        <span className="muted">{sp.start ? `${sp.start} – ${sp.end} · ` : ''}{played}/12 matches</span>
+        <span className="muted">{sp.start ? `${sp.start} – ${sp.end} · ` : ''}{played}/{p.sections.length * 6} matches</span>
       </div>
       <div className="phase-grid">
         {p.sections.map((s) => <SectionCard key={s.id} s={s} phase={p.phase} kind={kind} />)}

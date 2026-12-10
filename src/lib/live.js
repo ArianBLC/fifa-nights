@@ -1,14 +1,20 @@
 // Shared by the site and the worker: turns the live state stored in the API into the raw
 // tournament shape the rest of the site understands. No React / Cloudflare APIs in here.
-import { PHASE_COUNT } from './phases.js';
+import { DEFAULT_PHASES } from './phases.js';
 
 export const GROUPS = ['A', 'B'];
+export const TYPES = ['phases', 'roundrobin'];
 export const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
-/** live state -> the raw sections buildPhased understands. */
+/** 'phases' (groups + phases, e.g. tournament 4) or 'roundrobin' (one league). Older stored states have no type: phases. */
+export const typeOf = (state) => state?.tournament?.type ?? 'phases';
+export const phaseCountOf = (state) => state?.tournament?.phases ?? DEFAULT_PHASES;
+export const legsOf = (state) => state?.tournament?.legs ?? 2;
+
+/** live state (phases) -> the raw sections buildPhased understands. */
 export function toSections(state) {
   const out = [];
-  for (let phase = 1; phase <= PHASE_COUNT; phase++)
+  for (let phase = 1; phase <= phaseCountOf(state); phase++)
     for (const g of GROUPS)
       out.push({
         phase, name: `Group ${g}`,
@@ -19,15 +25,16 @@ export function toSections(state) {
   return out;
 }
 
-/** live state -> a raw "phases" tournament (same shape scripts/import.mjs writes to generated.json). */
+/** live state -> a raw tournament (same shape scripts/import.mjs writes to generated.json). */
 export function liveToRaw(state) {
   const { number, year, month } = state.tournament;
   const monthIdx = MONTHS.indexOf(month.toLowerCase());
-  return {
-    number, year, monthIdx, month,
-    name: `Fifa tournament ${number} (${month} ${year})`,
-    format: 'phases',
-    sections: toSections(state),
-    matches: [],
-  };
+  const base = { number, year, monthIdx, month, name: `Fifa tournament ${number} (${month} ${year})` };
+  if (typeOf(state) === 'roundrobin') {
+    return {
+      ...base, format: 'roundrobin', players: state.players, legs: legsOf(state),
+      matches: state.matches.map(({ home, away, hg, ag }) => ({ home, away, hg, ag })),
+    };
+  }
+  return { ...base, format: 'phases', phaseCount: phaseCountOf(state), sections: toSections(state), matches: [] };
 }

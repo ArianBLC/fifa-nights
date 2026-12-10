@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import XLSX from 'xlsx';
-import { buildPhased } from '../src/lib/phases.js';
+import { buildPhased, DEFAULT_PHASES, MAX_PHASES } from '../src/lib/phases.js';
 import { SETTING_KEYS, buildSchedule, parseSettings } from '../src/lib/schedule.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,6 +37,7 @@ for (const file of files) {
   const matches = [];
   // "phases" format: first row "format: phases", then header rows "# Phase 1 | Group A | Amir, Arian, ..."
   let format = 'league';
+  let phaseCount = DEFAULT_PHASES; // "phases: 4" row
   const sections = [];
   let section = null;
   const settingRows = []; // optional timetable rows before the first "# Phase" row
@@ -53,8 +54,13 @@ for (const file of files) {
     }
     const sm = text.match(/^\s*([A-Za-z]+)\s*:\s*(.+?)\s*$/);
     if (format === 'phases' && !sections.length && sm) {
-      if (SETTING_KEYS.includes(sm[1].toLowerCase())) settingRows.push({ key: sm[1], value: sm[2], row: i + 1 });
-      else errors.push(`${file} row ${i + 1}: unknown setting "${sm[1]}" (use ${SETTING_KEYS.join(', ')})`);
+      const key = sm[1].toLowerCase();
+      if (key === 'phases') {
+        const n = Number(sm[2]);
+        if (!Number.isInteger(n) || n < 1 || n > MAX_PHASES) errors.push(`${file} row ${i + 1}: "phases" must be a whole number from 1 to ${MAX_PHASES} (got "${sm[2]}")`);
+        else phaseCount = n;
+      } else if (SETTING_KEYS.includes(key)) settingRows.push({ key: sm[1], value: sm[2], row: i + 1 });
+      else errors.push(`${file} row ${i + 1}: unknown setting "${sm[1]}" (use phases, ${SETTING_KEYS.join(', ')})`);
       return;
     }
     if (format === 'phases' && text.trim().startsWith('#')) {
@@ -76,7 +82,7 @@ for (const file of files) {
   });
   const base = { number, year, monthIdx, month, name: `Fifa tournament ${number} (${month} ${year})` };
   if (format === 'phases') {
-    const ph = buildPhased(sections);
+    const ph = buildPhased(sections, { phases: phaseCount });
     ph.errors.forEach((e) => errors.push(`${file}: ${e}`));
     const { settings, errors: settingErrors } = parseSettings(settingRows);
     settingErrors.forEach((e) => errors.push(`${file}: ${e}`));
@@ -86,7 +92,7 @@ for (const file of files) {
       });
       buildSchedule(ph, settings).warnings.forEach((w) => scheduleWarnings.push(`${file}: ${w}`));
     }
-    tournaments.push({ ...base, format, sections, ...(settings ? { settings } : {}), matches: ph.matches.map(({ home, away, hg, ag }) => ({ home, away, hg, ag })), declared: ph.players });
+    tournaments.push({ ...base, format, phaseCount, sections, ...(settings ? { settings } : {}), matches: ph.matches.map(({ home, away, hg, ag }) => ({ home, away, hg, ag })), declared: ph.players });
   } else {
     tournaments.push({ ...base, matches });
   }

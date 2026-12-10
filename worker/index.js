@@ -5,15 +5,18 @@
 //                                         (replaces a live one that has results only with "reset": true)
 //   PUT    /api/tournament       PIN      edit number / year / month / groups (only before the first result)
 //   POST   /api/next-night       PIN      {date: ISO string | null, note}
+//   POST   /api/settings         PIN      the timetable {start, game, changeover, break, stations[], always{}} (null = clear)
+//   POST   /api/finish           PIN      archive a tournament with all matches played and free the live slot
 //   POST   /api/results          PIN      add / edit {phase, group, home, away, hg, ag}
 //   DELETE /api/results/:id      PIN      remove one result
 //   POST   /api/undo             PIN      undo the last change
 // The PIN is the secret ADMIN_PIN. Wrong PINs are rate limited per IP.
 import {
   HttpError, emptyState, startTournament, updateTournament, nextNightValue, addResult, removeResult, undo, publicView, adminView,
+  settingsValue, finishTournament, addToArchive,
 } from './logic.js';
 
-const KEY = 'state', NEXT_KEY = 'next';
+const KEY = 'state', NEXT_KEY = 'next', SETTINGS_KEY = 'settings', ARCHIVE_KEY = 'archive';
 const MAX_FAILS = 10, FAIL_WINDOW_S = 900;
 
 const CORS = {
@@ -52,7 +55,13 @@ async function requirePin(request, env) {
 const load = async (env) => (await env.RESULTS.get(KEY, 'json')) || emptyState();
 const save = (env, state) => env.RESULTS.put(KEY, JSON.stringify(state));
 const nextNight = async (env) => (await env.RESULTS.get(NEXT_KEY, 'json')) || null;
-const view = async (env, state, admin) => ({ ...(admin ? adminView(state) : publicView(state)), nextNight: await nextNight(env) });
+const settingsOf = async (env) => (await env.RESULTS.get(SETTINGS_KEY, 'json')) || null;
+const archiveOf = async (env) => (await env.RESULTS.get(ARCHIVE_KEY, 'json')) || [];
+// settings and archived tournaments are public too: the site needs them to draw the timetable and the history
+const view = async (env, state, admin) => ({
+  ...(admin ? adminView(state) : publicView(state)),
+  nextNight: await nextNight(env), settings: await settingsOf(env), archived: await archiveOf(env),
+});
 
 async function readBody(request) {
   try { return await request.json(); } catch { throw new HttpError(400, 'Body must be JSON'); }
@@ -82,6 +91,16 @@ export default {
         await requirePin(request, env);
         await env.RESULTS.put(NEXT_KEY, JSON.stringify(nextNightValue(await readBody(request))));
         return json(await view(env, await load(env), true));
+      } else if (route === 'POST /api/settings') {
+        await requirePin(request, env);
+        const value = settingsValue(await readBody(request), await load(env));
+        if (value) await env.RESULTS.put(SETTINGS_KEY, JSON.stringify(value)); else await env.RESULTS.delete(SETTINGS_KEY);
+        return json(await view(env, await load(env), true));
+      } else if (route === 'POST /api/finish') {
+        await requirePin(request, env);
+        const { archive, next } = finishTournament(await load(env), await settingsOf(env));
+        await env.RESULTS.put(ARCHIVE_KEY, JSON.stringify(addToArchive(await archiveOf(env), archive))); // keep first, then free the slot
+        result = next;
       } else if (route === 'POST /api/results') {
         await requirePin(request, env);
         result = addResult(await load(env), await readBody(request));

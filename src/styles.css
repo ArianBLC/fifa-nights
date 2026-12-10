@@ -499,3 +499,24 @@ table.mini td, table.mini th { height: 34px; }
   .vs-m { padding: 8px 3px; gap: 2px; }
   .vs-side span { font-size: .7rem; }
 }
+
+/* ---- admin: timetable, tables, finish ---- */
+.fixture .fx-meta { grid-column: 1 / -1; font-size: .8rem; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.admin-sec.next { border-color: var(--accent); }
+.admin-up { margin-left: 8px; font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; color: #05140b; background: var(--accent); border-radius: 99px; padding: 2px 8px; vertical-align: middle; }
+.admin-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 560px) { .admin-tables { grid-template-columns: 1fr; } }
+.admin-row.two { grid-template-columns: 1fr 1fr; }
+.admin-field { display: block; font-size: .8rem; color: var(--muted); margin: 6px 0; }
+.admin-pin { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; gap: 10px; padding: 2px 0; }
+.admin-finish { border-color: var(--accent); }
+.tt-prev { margin: 12px 0; }
+.tt-prev-row { display: grid; grid-template-columns: 52px 38px 1fr; gap: 8px; padding: 4px 0; border-top: 1px solid #1a2c23; font-size: .85rem; }
+.tt-prev-row .t { font-weight: 800; font-variant-numeric: tabular-nums; }
+.admin-log li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* ---- admin: tournament type, players ---- */
+.admin-radio { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-weight: 600; }
+.admin-radio input { width: 20px; height: 20px; accent-color: var(--accent); }
+.admin-player { display: grid; grid-template-columns: 1fr 46px; gap: 8px; align-items: center; }
+.admin-player .admin-btn { padding: 0; min-height: 46px; }

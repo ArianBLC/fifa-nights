@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPhased, roundRobin, prepareTournaments, TOTAL_MATCHES } from '../src/lib/phases.js';
+import { buildPhased, roundRobin, prepareTournaments, matchesFor } from '../src/lib/phases.js';
 import { buildModel } from '../src/lib/stats.js';
 
 const A = ['Amir', 'Arian', 'Salman', 'Ozan'], B = ['Murat', 'Mehdi', 'Ito', 'Mehran'];
@@ -58,7 +58,7 @@ test('full tournament: 36 matches, phase 3 re-mixes top 2 + top 2', () => {
   ];
   const r = buildPhased(secs);
   assert.deepEqual(r.errors, []);
-  assert.equal(r.matches.length, TOTAL_MATCHES);
+  assert.equal(r.matches.length, matchesFor(3));
   assert.equal(r.status, 'done');
   const p3g = r.phases[2].sections[0].players;
   assert.equal(p3g.length, 4);

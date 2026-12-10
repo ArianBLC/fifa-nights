@@ -25,4 +25,4 @@ export async function call(path, { method = 'GET', pin, body, ms = 15000 } = {})
 export const fetchLive = (ms = 3500) => call('/api/live', { ms }).catch(() => null);
 
 /** Changes whenever results or the next night change, so open pages can notice. */
-export const liveSignature = (d) => (d ? `${d.updated}|${d.nextNight?.date}|${d.nextNight?.note}` : '');
+export const liveSignature = (d) => (d ? `${d.updated}|${d.nextNight?.date}|${d.nextNight?.note}|${JSON.stringify(d.settings)}|${(d.archived || []).length}` : '');

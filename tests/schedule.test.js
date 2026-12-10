@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPhased, roundRobin } from '../src/lib/phases.js';
-import { buildSchedule, parseSettings, stationSlug } from '../src/lib/schedule.js';
+import { buildSchedule, parseSettings, settingsRows, stationSlug } from '../src/lib/schedule.js';
 
 const A = ['Amir', 'Arian', 'Salman', 'Ozan'], B = ['Murat', 'Mehdi', 'Ito', 'Mehran'];
 const sweep = (players) => roundRobin([...players].sort()).map(({ a, b }) => (
@@ -70,8 +70,8 @@ test('no stations: old pairing (A next to B), times only when start is set', () 
   assert.equal(timed.phases[1].start, '17:40');       // + 10 min break
 });
 
-test('with stations: the 2 matches of one group play together, groups alternate', () => {
-  const { settings: s } = settings(FULL);
+test('pairing: group - the 2 matches of one group play together, groups alternate', () => {
+  const { settings: s } = settings([...FULL, ['pairing', 'group']]);
   const sch = buildSchedule(groupsOnly(), s);
   const p1 = sch.phases[0].slots;
   assert.equal(p1.length, 6);
@@ -133,4 +133,45 @@ test('two pinned players meeting in one slot is reported, not hidden', () => {
   const sch = buildSchedule(groupsOnly(), s);
   assert.ok(sch.warnings.length > 0);
   assert.match(sch.warnings[0], /taken at the same time/);
+});
+
+test('pairing: mixed (default) - one match of A next to one of B, the last round of each group together', () => {
+  const { settings: s } = settings(FULL);
+  assert.equal(s.pairing, 'mixed');
+  const slots = buildSchedule(groupsOnly(), s).phases[0].slots;
+  assert.equal(slots.length, 6);
+  slots.slice(0, 4).forEach((sl) => assert.deepEqual(sl.matches.map((m) => m.group), ['A1', 'B1']));      // different groups, different rooms
+  assert.deepEqual(slots[4].matches.map((m) => m.group), ['A1', 'A1']);                                    // A's last round together
+  assert.deepEqual(slots[5].matches.map((m) => m.group), ['B1', 'B1']);                                    // B's last round together
+  [slots[4], slots[5]].forEach((sl) => assert.equal(new Set(sl.matches.flatMap((m) => [m.f.a, m.f.b])).size, 4));
+  const every = slots.flatMap((sl) => sl.matches.map((m) => [m.f.a, m.f.b].sort().join('|')));
+  assert.equal(every.length, 12);
+  assert.equal(new Set(every).size, 12);                                                                    // each fixture exactly once
+  slots.forEach((sl) => assert.equal(new Set(sl.matches.map((m) => m.station)).size, sl.matches.length)); // never two matches in one room
+});
+
+test('pairing: mixed keeps Amir in the living room, also when his group plays its last round together', () => {
+  const { settings: s } = settings(FULL);
+  const slots = buildSchedule(groupsOnly(), s).phases[0].slots;
+  const amir = slots.flatMap((sl) => sl.matches).filter((m) => m.f.a === 'Amir' || m.f.b === 'Amir');
+  assert.equal(amir.length, 3);
+  amir.forEach((m) => assert.equal(m.station, 'Living room'));
+});
+
+test('pairing: only mixed or group; written back to Excel only when not the default', () => {
+  assert.match(settings([['pairing', 'random']]).errors[0], /mixed|group/);
+  assert.equal(settings([['pairing', 'GROUP']]).settings.pairing, 'group');
+  assert.ok(settingsRows(settings([['pairing', 'group']]).settings).includes('pairing: group'));
+  assert.ok(!settingsRows(settings(FULL).settings).some((r) => r.startsWith('pairing')));
+});
+
+test('more or fewer phases: the schedule and the phase count follow', () => {
+  const two = buildPhased([sec(1, 'Group A', A), sec(1, 'Group B', B)], { phases: 2 });
+  assert.equal(two.phases.length, 2);
+  assert.equal(two.expected, 24);
+  const { settings: s } = settings(FULL);
+  assert.equal(buildSchedule(two, s).phases.length, 2);
+  const five = buildPhased([sec(1, 'Group A', A), sec(1, 'Group B', B)], { phases: 5 });
+  assert.equal(buildSchedule(five, s).phases[4].start, '22:10');                  // 15:30 + 4 x (6 x 15 min + 10 min break)
+  assert.equal(five.phases[4].sections[0].slots[0], '1st A4');
 });

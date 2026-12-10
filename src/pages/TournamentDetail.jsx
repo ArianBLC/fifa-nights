@@ -5,6 +5,7 @@ import { model } from '../data/model.js';
 import { Avatar, MatchLine, StandingsTable, chartColors, tooltipStyle } from '../components/ui.jsx';
 import { Podium } from '../components/TournamentCard.jsx';
 import PhasedTournament from '../components/PhasedTournament.jsx';
+import LiveLeague from '../components/LiveLeague.jsx';
 import { perspective } from '../lib/stats.js';
 
 export default function TournamentDetail() {
@@ -14,6 +15,7 @@ export default function TournamentDetail() {
   const t = [...model.tournaments, ...model.live].find((x) => x.number === Number(n));
   if (!t) return <p>Tournament not found. <Link to="/tournaments">Back</Link></p>;
   if (t.phased) return <PhasedTournament t={t} />;
+  if (t.status === 'live') return <LiveLeague t={t} />; // a round-robin still being played
   const PAGE_SIZE = 5;
   const pages = Math.max(1, Math.ceil(t.matches.length / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);

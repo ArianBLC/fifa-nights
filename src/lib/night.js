@@ -25,7 +25,13 @@ export function liveKind(t, state) {
 }
 
 export function statusLine(t, kind) {
-  const n = t.matches.length, total = t.phased.expected, cur = t.phased.current;
+  const n = t.matches.length;
+  if (!t.phased) { // a round-robin league run live
+    if (kind === 'live') return n === 0 ? 'Round-robin · waiting for the first match' : `Round-robin · ${n}/${t.expected} matches played`;
+    if (kind === 'paused') return `Paused after ${n}/${t.expected} matches · next night to be announced`;
+    return n === 0 ? 'Players are set' : `${n}/${t.expected} matches played`;
+  }
+  const total = t.phased.expected, cur = t.phased.current;
   if (kind === 'live') return n === 0 ? 'Groups are set. Waiting for the first match.' : `Phase ${cur} in progress`;
   if (kind === 'paused') return `Paused after ${n}/${total} matches · next night to be announced`;
   return n === 0 ? 'Groups are set' : `Next up: Phase ${cur}`;

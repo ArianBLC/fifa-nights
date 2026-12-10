@@ -6,12 +6,15 @@
 //   game: 8                         minutes of play per game (e.g. 2 halves of 4); matches played together share the slot
 //   changeover: 7                   minutes after each game to change squad / move rooms (default 0)
 //   break: 60                       minutes of rest between phases
-//   stations: Living room, Office   consoles; with stations, the 2 matches of one group round are played together
+//   stations: Living room, Office   consoles; two matches are played at the same time, one on each
+//   pairing: mixed                  mixed (default): one match of group A next to one of group B; the last round of each
+//                                   group is played together (both its matches at once). group: both matches of one group round
 //   always: Amir = Living room      this player's games are always on that station
 //
 // Without "stations" the old pairing is kept: match k of group A is played next to match k of group B.
 
-export const SETTING_KEYS = ['start', 'game', 'changeover', 'break', 'stations', 'always'];
+export const SETTING_KEYS = ['start', 'game', 'changeover', 'break', 'stations', 'always', 'pairing'];
+export const PAIRINGS = ['mixed', 'group'];
 
 const pad = (n) => String(n).padStart(2, '0');
 export const formatClock = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
@@ -25,7 +28,7 @@ export const stationSlug = (name) => String(name).trim().toLowerCase().replace(/
 export function parseSettings(entries) {
   const errors = [];
   if (!entries.length) return { settings: null, errors };
-  const s = { start: null, startMin: null, game: null, changeover: 0, break: 0, stations: null, pins: {} };
+  const s = { start: null, startMin: null, game: null, changeover: 0, break: 0, stations: null, pins: {}, pairing: 'mixed' };
   const seen = new Set();
   const at = (e) => `row ${e.row}: "${e.key}"`;
   let pinRows = [];
@@ -50,6 +53,9 @@ export function parseSettings(entries) {
       else s.stations = names;
     } else if (key === 'always') {
       pinRows.push(e);
+    } else if (key === 'pairing') {
+      if (!PAIRINGS.includes(v.toLowerCase())) errors.push(`${at(e)} must be "mixed" or "group" (got "${v}")`);
+      else s.pairing = v.toLowerCase();
     }
   }
 
@@ -112,8 +118,22 @@ export function buildSchedule(ph, settings) {
     const [a, b] = p.sections;
     let groups = [];
     if (!stations) {
-      // old pairing: match k of group A next to match k of group B
+      // no stations: match k of group A next to match k of group B
       groups = a.fixtures.map((f, k) => [{ group: a.label, f }, { group: b.label, f: b.fixtures[k] }]);
+    } else if (parallel === 2 && settings.pairing !== 'group') {
+      // mixed: one match of A next to one match of B (different rooms); the last round of each group is played
+      // together, both of its matches at once, so nobody can play to the other result
+      const rounds = [...new Set(a.fixtures.map((f) => f.round))];
+      const inRound = (sec, r) => sec.fixtures.filter((f) => f.round === r).map((f) => ({ group: sec.label, f }));
+      rounds.forEach((r, idx) => {
+        const A = inRound(a, r), B = inRound(b, r);
+        if (idx < rounds.length - 1) {
+          for (let i = 0; i < Math.max(A.length, B.length); i++) groups.push([A[i], B[i]].filter(Boolean));
+        } else {
+          for (let i = 0; i < A.length; i += 2) groups.push(A.slice(i, i + 2));
+          for (let i = 0; i < B.length; i += 2) groups.push(B.slice(i, i + 2));
+        }
+      });
     } else {
       // A round 1, B round 1, A round 2, ... so nobody plays two slots in a row
       const rounds = [...new Set(a.fixtures.map((f) => f.round))];
@@ -143,4 +163,46 @@ export function buildSchedule(ph, settings) {
   });
 
   return { phases, warnings, timed, stations };
+}
+
+/**
+ * Same as parseSettings, but from plain form / API input:
+ * { start: '13:00', game: 8, changeover: 7, break: 60, stations: ['Living room', 'Office'], always: { Amir: 'Living room' } }
+ * Empty fields are ignored. Returns { settings, errors }; settings is null when nothing is set.
+ */
+export function parseSettingsInput(input) {
+  if (!input || typeof input !== 'object') return { settings: null, errors: [] };
+  const rows = [];
+  const add = (key, value) => {
+    if (value === undefined || value === null || String(value).trim() === '') return;
+    rows.push({ key, value: String(value), row: rows.length + 1 });
+  };
+  add('start', input.start);
+  add('game', input.game);
+  add('changeover', input.changeover);
+  add('break', input.break);
+  add('pairing', input.pairing);
+  const names = Array.isArray(input.stations) ? input.stations.map((x) => String(x).trim()).filter(Boolean) : [];
+  const bad = names.find((n) => /[,;=]/.test(n));
+  if (bad) return { settings: null, errors: [`station name "${bad}" cannot contain , ; or =`] };
+  if (names.length) add('stations', names.join(', '));
+  const pins = Object.entries(input.always && typeof input.always === 'object' ? input.always : {}).filter(([, s]) => s);
+  if (pins.length) add('always', pins.map(([p, s]) => `${p} = ${s}`).join('; '));
+  const { settings, errors } = parseSettings(rows);
+  return { settings, errors: errors.map((e) => e.replace(/^row \d+: /, '')) };
+}
+
+/** settings -> the Excel header rows ("start: 13:00" ...), for exporting a finished tournament. */
+export function settingsRows(settings) {
+  if (!settings) return [];
+  const out = [];
+  if (settings.start) out.push(`start: ${settings.start}`);
+  if (settings.game) out.push(`game: ${settings.game}`);
+  if (settings.changeover) out.push(`changeover: ${settings.changeover}`);
+  if (settings.break) out.push(`break: ${settings.break}`);
+  if (settings.stations?.length) out.push(`stations: ${settings.stations.join(', ')}`);
+  if (settings.pairing === 'group') out.push('pairing: group'); // mixed is the default
+  const pins = Object.entries(settings.pins || {});
+  if (pins.length) out.push(`always: ${pins.map(([p, s]) => `${p} = ${s}`).join('; ')}`);
+  return out;
 }
